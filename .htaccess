@@ -1,0 +1,28 @@
+# Configuración optimizada para Hostinger (Apache / LiteSpeed)
+AddDefaultCharset UTF-8
+DirectoryIndex index.html
+Options -Indexes
+
+# Tipos MIME recomendados
+<IfModule mod_mime.c>
+  AddType text/css .css
+  AddType application/javascript .js
+  AddType application/json .json
+  AddType image/svg+xml .svg
+</IfModule>
+
+# Compresión GZIP / Brotli
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json image/svg+xml
+</IfModule>
+
+# Cabeceras de caché (actualizaciones rápidas de HTML, caché moderada para estáticos)
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|htm)$">
+    Header set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(css|js|svg|png|webp)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+  # Nota: No se define X-Frame-Options: DENY para permitir incrustar mediante <iframe> en Hostinger o WordPress.
+</IfModule>

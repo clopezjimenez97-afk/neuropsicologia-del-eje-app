@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laberinto Studio — Generador y Solucionador Interactivo</title>
+  <meta name="description" content="Juego interactivo de generación y resolución de laberintos con todos sus parámetros editables, algoritmos de IA, niebla de guerra, exportación PNG/SVG y modo embebible para Hostinger." />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <script defer src="./js/prng.js"></script>
+  <script defer src="./js/config.js"></script>
+  <script defer src="./js/maze.js"></script>
+  <script defer src="./js/solver.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/renderer.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header id="app-header" class="app-header">
+      <div class="brand-group">
+        <img src="./favicon.svg" alt="" class="brand-icon" width="28" height="28" />
+        <h1 id="app-title" class="app-title">Laberinto Studio</h1>
+      </div>
+
+      <div id="mode-switch" class="segmented-control" role="tablist" aria-label="Modo del juego">
+        <button type="button" id="mode-play" class="seg-btn is-active" data-mode="play" role="tab" aria-selected="true">Jugar</button>
+        <button type="button" id="mode-solve" class="seg-btn" data-mode="solve" role="tab" aria-selected="false">Auto-Resolver</button>
+        <button type="button" id="mode-race" class="seg-btn" data-mode="race" role="tab" aria-selected="false">Carrera vs IA</button>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btn-new-maze" class="btn btn-primary" title="Generar nuevo laberinto (N)">Nuevo</button>
+        <button type="button" id="btn-hint" class="btn" title="Mostrar pista (H)">Pista</button>
+        <button type="button" id="btn-reset-run" class="btn" title="Reiniciar recorrido (R)">Reiniciar</button>
+        <button type="button" id="btn-toggle-drawer" class="btn" aria-expanded="true" aria-controls="params-drawer">Parámetros</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-pane" aria-label="Área del laberinto">
+        <div class="stage-top-bar">
+          <div id="hud-strip" class="hud-strip">
+            <!-- HUD Modo Jugar -->
+            <div id="hud-play-group" class="hud-controls">
+              <div class="hud-item">
+                <span class="hud-label">Tiempo</span>
+                <span id="hud-time" class="hud-value">00:00.0</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Pasos</span>
+                <span id="hud-steps" class="hud-value">0 / —</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Pistas</span>
+                <span id="hud-hints" class="hud-value">3</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Récord</span>
+                <span id="hud-best" class="hud-value">—</span>
+              </div>
+            </div>
+
+            <!-- HUD Modo Auto-Resolver -->
+            <div id="hud-solve-group" class="hud-controls" hidden>
+              <div class="hud-item">
+                <span class="hud-label">Algoritmo</span>
+                <span id="hud-solver-name" class="hud-value">A*</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Nodos</span>
+                <span id="hud-nodes" class="hud-value">0</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Ruta</span>
+                <span id="hud-path-len" class="hud-value">—</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Cómputo</span>
+                <span id="hud-compute-ms" class="hud-value">0 ms</span>
+              </div>
+              <button type="button" id="btn-solver-toggle" class="btn btn-sm btn-primary">Pausar</button>
+              <button type="button" id="btn-solver-step" class="btn btn-sm">Paso</button>
+              <button type="button" id="btn-solver-instant" class="btn btn-sm">Instantáneo</button>
+              <button type="button" id="btn-solver-clear" class="btn btn-sm">Limpiar</button>
+            </div>
+
+            <!-- HUD Modo Carrera vs IA -->
+            <div id="hud-race-group" class="hud-controls" hidden>
+              <div class="hud-item">
+                <span class="hud-label">Tiempo</span>
+                <span id="hud-race-time" class="hud-value">00:00.0</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Tú</span>
+                <span id="hud-race-player" class="hud-value">0%</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">IA</span>
+                <span id="hud-race-ai" class="hud-value">0%</span>
+              </div>
+              <button type="button" id="btn-race-start" class="btn btn-sm btn-primary">Iniciar carrera</button>
+            </div>
+
+            <!-- Botón saltar animación de generación -->
+            <button type="button" id="btn-skip-gen" class="btn btn-sm" hidden>Saltar animación</button>
+          </div>
+
+          <div id="canvas-tools" class="canvas-tools" role="toolbar" aria-label="Herramientas del lienzo">
+            <button type="button" id="tool-move" class="tool-btn is-active" data-tool="move">Mover</button>
+            <button type="button" id="tool-wall" class="tool-btn" data-tool="edit_wall">Editar muros</button>
+            <button type="button" id="tool-start" class="tool-btn" data-tool="set_start">Fijar Inicio</button>
+            <button type="button" id="tool-goal" class="tool-btn" data-tool="set_goal">Fijar Meta</button>
+          </div>
+
+          <button type="button" id="btn-embed-params" class="btn btn-sm embed-fab">Parámetros</button>
+        </div>
+
+        <div id="maze-viewport" class="maze-viewport">
+          <div id="canvas-container" class="canvas-container">
+            <canvas id="maze-canvas" width="560" height="560" aria-label="Lienzo del laberinto interactivo"></canvas>
+          </div>
+        </div>
+
+        <div id="touch-dpad" class="touch-dpad" aria-label="Controles táctiles direccionales">
+          <div class="dpad-grid">
+            <button type="button" id="dpad-up" class="dpad-btn dpad-up" aria-label="Mover arriba">▲</button>
+            <button type="button" id="dpad-left" class="dpad-btn dpad-left" aria-label="Mover izquierda">◀</button>
+            <button type="button" id="dpad-down" class="dpad-btn dpad-down" aria-label="Mover abajo">▼</button>
+            <button type="button" id="dpad-right" class="dpad-btn dpad-right" aria-label="Mover derecha">▶</button>
+          </div>
+        </div>
+      </section>
+
+      <div id="drawer-backdrop" class="drawer-backdrop"></div>
+
+      <aside id="params-drawer" class="params-drawer" aria-label="Inspector de parámetros">
+        <div class="drawer-header">
+          <div class="drawer-title-row">
+            <h2 class="drawer-title">Parámetros editables</h2>
+            <button type="button" id="btn-close-drawer" class="btn btn-sm drawer-close-mobile">Cerrar</button>
+          </div>
+          <div class="preset-row">
+            <label for="preset-select">Preajuste</label>
+            <select id="preset-select" class="input-select">
+              <option value="">Personalizado</option>
+              <option value="classic">Clásico (21×21)</option>
+              <option value="beginner">Principiante (11×11)</option>
+              <option value="giant">Laberinto Gigante (51×51)</option>
+              <option value="fog">Niebla Nocturna (25×25)</option>
+              <option value="braided">Múltiples Rutas (25×25, 25% bucles)</option>
+              <option value="race">Carrera vs A* (23×23)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="drawer-tabs" role="tablist" aria-label="Categorías de parámetros">
+          <button type="button" id="tab-btn-laberinto" class="tab-btn is-active" data-tab="laberinto" role="tab" aria-selected="true">Laberinto</button>
+          <button type="button" id="tab-btn-juego" class="tab-btn" data-tab="juego" role="tab" aria-selected="false">Juego</button>
+          <button type="button" id="tab-btn-ia" class="tab-btn" data-tab="ia" role="tab" aria-selected="false">IA</button>
+          <button type="button" id="tab-btn-estilo" class="tab-btn" data-tab="estilo" role="tab" aria-selected="false">Estilo</button>
+          <button type="button" id="tab-btn-exportar" class="tab-btn" data-tab="exportar" role="tab" aria-selected="false">Exportar</button>
+        </div>
+
+        <div class="drawer-body">
+          <!-- TAB: LABERINTO -->
+          <div id="tab-laberinto" class="tab-panel is-active">
+            <div class="param-group">
+              <h3 class="group-heading">Dimensiones y topología</h3>
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-cols-range">Columnas (5–80)</label>
+                  <span id="param-cols-val" class="field-val">21</span>
+                </div>
+                <div class="range-with-num">
+                  <input id="param-cols-range" type="range" min="5" max="80" value="21" />
+                  <input id="param-cols-num" class="input-num input-num-sm" type="number" min="5" max="80" value="21" aria-label="Columnas numérico" />
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-rows-range">Filas (5–80)</label>
+                  <span id="param-rows-val" class="field-val">21</span>
+                </div>
+                <div class="range-with-num">
+                  <input id="param-rows-range" type="range" min="5" max="80" value="21" />
+                  <input id="param-rows-num" class="input-num input-num-sm" type="number" min="5" max="80" value="21" aria-label="Filas numérico" />
+                </div>
+              </div>
+
+              <label class="toggle-row" for="param-lock-square">
+                <span>Mantener cuadrado (Filas = Columnas)</span>
+                <input id="param-lock-square" type="checkbox" />
+              </label>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Algoritmo de generación</h3>
+              <div class="field">
+                <label class="field-label" for="param-generator">Generador</label>
+                <select id="param-generator" class="input-select">
+                  <option value="backtracker">DFS Recursivo (Backtracker)</option>
+                  <option value="prim">Prim Aleatorizado</option>
+                  <option value="kruskal">Kruskal Aleatorizado</option>
+                  <option value="wilson">Wilson (Uniforme)</option>
+                  <option value="division">División Recursiva</option>
+                  <option value="binary">Árbol Binario</option>
+                  <option value="sidewinder">Sidewinder</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-braid-range">Bucles / Imperfección</label>
+                  <span id="param-braid-val" class="field-val">0%</span>
+                </div>
+                <input id="param-braid-range" type="range" min="0" max="50" step="1" value="0" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="param-seed">Semilla reproducible</label>
+                <div class="seed-row">
+                  <input id="param-seed" class="input-text" type="text" maxlength="48" value="LAB-2026" />
+                  <button type="button" id="btn-apply-seed" class="btn btn-sm">Aplicar</button>
+                  <button type="button" id="btn-random-seed" class="btn btn-sm">Aleatoria</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Inicio, meta y animación</h3>
+              <div class="field">
+                <label class="field-label" for="param-start-goal">Ubicación Inicio / Meta</label>
+                <select id="param-start-goal" class="input-select">
+                  <option value="corners_tl_br">Esquinas (Sup. Izq. → Inf. Der.)</option>
+                  <option value="corners_bl_tr">Esquinas (Inf. Izq. → Sup. Der.)</option>
+                  <option value="center_to_edge">Centro al borde más lejano</option>
+                  <option value="random">Aleatoria en el mapa</option>
+                  <option value="diameter">Diámetro (ruta óptima más larga)</option>
+                  <option value="custom">Personalizada (clic en lienzo)</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="param-anim-gen">
+                <span>Animar generación paso a paso</span>
+                <input id="param-anim-gen" type="checkbox" />
+              </label>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-gen-speed">Velocidad de generación</label>
+                  <span id="param-gen-speed-val" class="field-val">25×</span>
+                </div>
+                <input id="param-gen-speed" type="range" min="1" max="100" value="25" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: JUEGO -->
+          <div id="tab-juego" class="tab-panel">
+            <div class="param-group">
+              <h3 class="group-heading">Visibilidad y tiempo</h3>
+              <label class="toggle-row" for="param-fog">
+                <span>Niebla de guerra</span>
+                <input id="param-fog" type="checkbox" />
+              </label>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-vision-range">Radio de visión</label>
+                  <span id="param-vision-val" class="field-val">4 celdas</span>
+                </div>
+                <input id="param-vision-range" type="range" min="1" max="12" value="4" />
+              </div>
+
+              <label class="toggle-row" for="param-fog-memory">
+                <span>Recordar zonas ya exploradas</span>
+                <input id="param-fog-memory" type="checkbox" checked />
+              </label>
+
+              <label class="toggle-row" for="param-time-limit-on">
+                <span>Límite de tiempo (contrarreloj)</span>
+                <input id="param-time-limit-on" type="checkbox" />
+              </label>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-time-limit-sec">Duración límite</label>
+                  <span id="param-time-limit-val" class="field-val">90 s</span>
+                </div>
+                <input id="param-time-limit-sec" type="range" min="10" max="600" step="5" value="90" />
+              </div>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Movimiento y rastro</h3>
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-move-repeat">Velocidad al mantener tecla</label>
+                  <span id="param-move-repeat-val" class="field-val">100 ms</span>
+                </div>
+                <input id="param-move-repeat" type="range" min="40" max="250" step="5" value="100" />
+              </div>
+
+              <label class="toggle-row" for="param-auto-slide">
+                <span>Deslizamiento automático en pasillos</span>
+                <input id="param-auto-slide" type="checkbox" checked />
+              </label>
+
+              <label class="toggle-row" for="param-show-trail">
+                <span>Mostrar rastro del recorrido</span>
+                <input id="param-show-trail" type="checkbox" checked />
+              </label>
+
+              <label class="toggle-row" for="param-erase-backtrack">
+                <span>Borrar rastro al retroceder</span>
+                <input id="param-erase-backtrack" type="checkbox" checked />
+              </label>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Pistas, controles y sonido</h3>
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-max-hints">Pistas permitidas (-1 = ilimitadas)</label>
+                  <span id="param-max-hints-val" class="field-val">3</span>
+                </div>
+                <input id="param-max-hints" type="range" min="-1" max="20" value="3" />
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-hint-length">Longitud de pista (0 = completa)</label>
+                  <span id="param-hint-length-val" class="field-val">6 pasos</span>
+                </div>
+                <input id="param-hint-length" type="range" min="0" max="30" value="6" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="param-show-dpad">Cruceta táctil en pantalla</label>
+                <select id="param-show-dpad" class="input-select">
+                  <option value="auto">Automática (móvil / táctil)</option>
+                  <option value="on">Siempre visible</option>
+                  <option value="off">Oculta</option>
+                </select>
+              </div>
+
+              <label class="toggle-row" for="param-sound-on">
+                <span>Efectos de sonido (Web Audio)</span>
+                <input id="param-sound-on" type="checkbox" checked />
+              </label>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-sound-vol">Volumen</label>
+                  <span id="param-sound-vol-val" class="field-val">40%</span>
+                </div>
+                <input id="param-sound-vol" type="range" min="0" max="100" value="40" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: IA -->
+          <div id="tab-ia" class="tab-panel">
+            <div class="param-group">
+              <h3 class="group-heading">Algoritmo de resolución</h3>
+              <div class="field">
+                <label class="field-label" for="param-solver">Solucionador</label>
+                <select id="param-solver" class="input-select">
+                  <option value="astar_manhattan">A* (Heurística Manhattan)</option>
+                  <option value="astar_euclidean">A* (Heurística Euclidiana)</option>
+                  <option value="bfs">BFS (Anchura — Óptimo)</option>
+                  <option value="dijkstra">Dijkstra (Costo uniforme)</option>
+                  <option value="dfs">DFS (Profundidad)</option>
+                  <option value="greedy">Búsqueda Voraz (Greedy Best-First)</option>
+                  <option value="wall_follower">Seguidor de Pared (Mano derecha)</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-solver-speed">Velocidad de animación</label>
+                  <span id="param-solver-speed-val" class="field-val">60 pasos/s</span>
+                </div>
+                <input id="param-solver-speed" type="range" min="1" max="300" value="60" />
+              </div>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Capas de visualización</h3>
+              <label class="toggle-row" for="param-show-visited">
+                <span>Mostrar nodos explorados</span>
+                <input id="param-show-visited" type="checkbox" checked />
+              </label>
+
+              <label class="toggle-row" for="param-show-frontier">
+                <span>Mostrar nodos en frontera</span>
+                <input id="param-show-frontier" type="checkbox" checked />
+              </label>
+
+              <label class="toggle-row" for="param-anim-path">
+                <span>Animar trazo de ruta solución</span>
+                <input id="param-anim-path" type="checkbox" checked />
+              </label>
+
+              <div class="export-btn-grid">
+                <button type="button" id="btn-ia-solve-now" class="btn btn-primary btn-sm">Animar solución</button>
+                <button type="button" id="btn-ia-instant-now" class="btn btn-sm">Resolver al instante</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: ESTILO -->
+          <div id="tab-estilo" class="tab-panel">
+            <div class="param-group">
+              <h3 class="group-heading">Tema y paleta</h3>
+              <div class="field">
+                <label class="field-label" for="param-theme">Tema visual</label>
+                <select id="param-theme" class="input-select">
+                  <option value="parchment">Piedra y Pergamino</option>
+                  <option value="botanical">Jardín Botánico</option>
+                  <option value="blueprint">Plano Técnico</option>
+                  <option value="obsidian">Obsidiana y Ámbar</option>
+                  <option value="terracotta">Terracota y Cal</option>
+                  <option value="custom">Personalizado</option>
+                </select>
+              </div>
+
+              <div class="color-grid">
+                <label class="color-item" for="color-wall"><span>Muros</span><input id="color-wall" type="color" value="#232625" /></label>
+                <label class="color-item" for="color-floor"><span>Piso</span><input id="color-floor" type="color" value="#FAF8F4" /></label>
+                <label class="color-item" for="color-player"><span>Jugador</span><input id="color-player" type="color" value="#C84B31" /></label>
+                <label class="color-item" for="color-start"><span>Inicio</span><input id="color-start" type="color" value="#2D6A4F" /></label>
+                <label class="color-item" for="color-goal"><span>Meta</span><input id="color-goal" type="color" value="#D97706" /></label>
+                <label class="color-item" for="color-path"><span>Solución</span><input id="color-path" type="color" value="#B45309" /></label>
+                <label class="color-item" for="color-visited"><span>Explorados</span><input id="color-visited" type="color" value="#DDD8CE" /></label>
+                <label class="color-item" for="color-frontier"><span>Frontera</span><input id="color-frontier" type="color" value="#0284C7" /></label>
+                <label class="color-item" for="color-trail"><span>Rastro</span><input id="color-trail" type="color" value="#E07A5F" /></label>
+              </div>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Geometría y escala</h3>
+              <div class="field">
+                <label class="field-label" for="param-wall-style">Estilo de muros</label>
+                <select id="param-wall-style" class="input-select">
+                  <option value="lines">Líneas técnicas</option>
+                  <option value="blocks">Bloques sólidos</option>
+                  <option value="relief">Relieve con sombra</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-wall-thickness">Grosor de muros</label>
+                  <span id="param-wall-thickness-val" class="field-val">0.18</span>
+                </div>
+                <input id="param-wall-thickness" type="range" min="0.10" max="0.42" step="0.01" value="0.18" />
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-wall-radius">Redondez de esquinas</label>
+                  <span id="param-wall-radius-val" class="field-val">35%</span>
+                </div>
+                <input id="param-wall-radius" type="range" min="0" max="100" value="35" />
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="param-zoom-mode">Ajuste de escala</label>
+                <select id="param-zoom-mode" class="input-select">
+                  <option value="fit">Autoajustar al contenedor</option>
+                  <option value="manual">Tamaño manual de celda</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <div class="field-row">
+                  <label class="field-label" for="param-cell-size">Tamaño de celda (modo manual)</label>
+                  <span id="param-cell-size-val" class="field-val">28 px</span>
+                </div>
+                <input id="param-cell-size" type="range" min="12" max="60" value="28" />
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: EXPORTAR -->
+          <div id="tab-exportar" class="tab-panel">
+            <div class="param-group">
+              <h3 class="group-heading">Compartir e incrustar en Hostinger</h3>
+              <div class="field">
+                <label class="field-label" for="export-url-input">Enlace con tus parámetros actuales</label>
+                <div class="seed-row">
+                  <input id="export-url-input" class="input-text" type="text" readonly />
+                  <button type="button" id="btn-copy-url" class="btn btn-sm">Copiar</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label class="field-label" for="export-iframe-code">Código &lt;iframe&gt; para WordPress / Hostinger</label>
+                <textarea id="export-iframe-code" class="input-textarea" readonly></textarea>
+                <button type="button" id="btn-copy-iframe" class="btn btn-sm">Copiar código iframe</button>
+              </div>
+            </div>
+
+            <div class="param-group">
+              <h3 class="group-heading">Descargar imagen y configuración</h3>
+              <div class="export-btn-grid">
+                <button type="button" id="btn-download-png" class="btn btn-sm">Descargar PNG</button>
+                <button type="button" id="btn-download-svg" class="btn btn-sm">Descargar SVG</button>
+                <button type="button" id="btn-export-json" class="btn btn-sm">Exportar JSON</button>
+                <button type="button" id="btn-import-json" class="btn btn-sm">Importar JSON</button>
+              </div>
+              <input id="import-json-file" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+        </div>
+
+        <div class="drawer-footer">
+          <span id="toast-status" class="toast-status" aria-live="polite"></span>
+          <button type="button" id="btn-reset-defaults" class="btn btn-sm">Restablecer</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal / Overlay de resultado -->
+  <div id="stage-overlay" class="stage-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+    <div class="overlay-card">
+      <span id="overlay-badge" class="overlay-badge">Completado</span>
+      <h2 id="overlay-title" class="overlay-title">Laberinto resuelto</h2>
+      <p id="overlay-desc" class="overlay-desc">Llegaste a la meta.</p>
+      <div class="overlay-stats">
+        <div>
+          <span class="overlay-stat-label">Tiempo</span>
+          <span id="overlay-stat-time" class="overlay-stat-val">0.0 s</span>
+        </div>
+        <div>
+          <span class="overlay-stat-label">Pasos</span>
+          <span id="overlay-stat-steps" class="overlay-stat-val">0</span>
+        </div>
+        <div>
+          <span class="overlay-stat-label">Óptimo</span>
+          <span id="overlay-stat-opt" class="overlay-stat-val">0</span>
+        </div>
+      </div>
+      <div class="overlay-actions">
+        <button type="button" id="btn-overlay-replay" class="btn">Jugar de nuevo</button>
+        <button type="button" id="btn-overlay-new" class="btn btn-primary">Nuevo laberinto</button>
+        <button type="button" id="btn-overlay-close" class="btn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
